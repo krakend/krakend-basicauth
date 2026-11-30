@@ -83,6 +83,16 @@ type noExitLogger struct{ logging.Logger }
 
 func (noExitLogger) Fatal(...interface{}) {}
 
+// An endpoint whose declared users are all invalid must not fall back to the service users
+func TestNewHandlerFactory_noValidUsers(t *testing.T) {
+	service := fmt.Sprintf(`{%q: {"users": {"user1": %q}}}`, basicauth.Namespace, hash)
+	endpoint := fmt.Sprintf(`{%q: {"users": {"admin": 123}}}`, basicauth.Namespace)
+	e := setupGin(t, service, endpoint)
+	if w := performRequest(e, validCredentials); w.Code != http.StatusUnauthorized {
+		t.Errorf("have status %d, want %d", w.Code, http.StatusUnauthorized)
+	}
+}
+
 func setupGin(tb testing.TB, service, endpoint string) *gin.Engine {
 	tb.Helper()
 	serviceExtra := config.ExtraConfig{}

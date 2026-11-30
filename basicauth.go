@@ -19,6 +19,10 @@ const Namespace = "auth/basic"
 // ErrNoConfig is returned when the extra_config has no basic authentication settings
 var ErrNoConfig = errors.New("no config found")
 
+// ErrNoValidUsers is returned when every declared user was dropped as invalid, so the
+// config must reject every request instead of taking the users from elsewhere
+var ErrNoValidUsers = errors.New("every declared user is invalid")
+
 var realmEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
 
 // Config holds the basic authentication settings
@@ -33,7 +37,8 @@ type Config struct {
 // ParseConfig reads the basic authentication settings from the extra_config. The
 // entries under "users" overwrite the users with the same name in the htpasswd file.
 // An entry of "users" whose value is not a string is logged and dropped, so that
-// user cannot authenticate.
+// user cannot authenticate. When that leaves no users at all, it returns
+// ErrNoValidUsers, so the caller fails closed instead of falling back to other users.
 func ParseConfig(cfg config.ExtraConfig, l logging.Logger, logPrefix string) (Config, error) {
 	res := Config{Users: map[string]string{}}
 	v, ok := cfg[Namespace].(map[string]interface{})
@@ -50,12 +55,14 @@ func ParseConfig(cfg config.ExtraConfig, l logging.Logger, logPrefix string) (Co
 		res.Users = users
 	}
 
+	dropped := false
 	if cfgUsers, ok := v["users"].(map[string]interface{}); ok {
 		for u, h := range cfgUsers {
 			hash, ok := h.(string)
 			if !ok {
 				l.Error(fmt.Sprintf("%s The password hash of user %s is not a string, ignoring the user", logPrefix, u))
 				delete(res.Users, u)
+				dropped = true
 				continue
 			}
 			res.Users[u] = hash
@@ -64,6 +71,10 @@ func ParseConfig(cfg config.ExtraConfig, l logging.Logger, logPrefix string) (Co
 
 	// a realm that is not a string is ignored: the config schema rejects it
 	res.Realm, _ = v["realm"].(string)
+
+	if dropped && len(res.Users) == 0 {
+		return res, ErrNoValidUsers
+	}
 
 	l.Debug(fmt.Sprintf("%s Added %d users", logPrefix, len(res.Users)))
 	return res, nil
