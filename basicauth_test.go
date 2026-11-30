@@ -86,6 +86,21 @@ func TestParseConfig_invalidUsers(t *testing.T) {
 	}
 }
 
+func TestParseConfig_noValidUsers(t *testing.T) {
+	if _, err := parse(t, fmt.Sprintf(`{%q: {"users": {"admin": 123, "other": true}}}`, Namespace)); err != ErrNoValidUsers {
+		t.Errorf("have error %v, want %v", err, ErrNoValidUsers)
+	}
+
+	// an explicitly empty list keeps falling back to the defaults, as before
+	c, err := parse(t, fmt.Sprintf(`{%q: {"users": {}}}`, Namespace))
+	if err != nil {
+		t.Errorf("unexpected error: %s", err)
+	}
+	if len(c.Users) != 0 {
+		t.Errorf("unexpected users: %v", c.Users)
+	}
+}
+
 func TestParseConfig_unreadableFile(t *testing.T) {
 	if _, err := parse(t, fmt.Sprintf(`{%q: {"htpasswd_path": "./fixtures/missing"}}`, Namespace)); err == nil {
 		t.Error("expecting an error")
